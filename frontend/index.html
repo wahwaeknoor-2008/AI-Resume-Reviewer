@@ -1,10 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="description" content="Resumind compares your resume with a job post and tells you exactly what to change." />
+    <title>Resumind | Know exactly what to fix in your resume</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      // Set the theme before first paint so there is no flash of the wrong mode.
+      (function () {
+        try {
+          var saved = localStorage.getItem('resumind-theme')
+          var dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          document.documentElement.setAttribute('data-theme', saved || (dark ? 'dark' : 'light'))
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

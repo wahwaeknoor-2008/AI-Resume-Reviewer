@@ -1,5 +1,3 @@
-import re
-from collections import Counter
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -8,7 +6,9 @@ from docx import Document
 from pypdf import PdfReader
 from io import BytesIO
 
-app = FastAPI(title="AI Resume Reviewer API", version="1.0.0")
+from analyzer import analyze_resume
+
+app = FastAPI(title="AI Resume Reviewer API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,22 +17,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-STOP_WORDS = set("""
-the and for with from that this your you are was were will have has
-had our their they them into over under about using use used can may
-must should job role work team experience skills responsible including
-such through across more than all who what how where when why a an of
-to in on at as by or is be it we i
-""".split())
-
-ACTION_WORDS = {
-    "built", "developed", "designed", "implemented", "created",
-    "led", "improved", "automated", "analyzed", "optimized",
-    "delivered", "launched", "deployed", "programmed", "managed",
-    "engineered", "tested", "integrated",
-}
-
 
 def extract_text(filename: str, content: bytes) -> str:
     extension = Path(filename).suffix.lower()
@@ -65,64 +49,6 @@ def extract_text(filename: str, content: bytes) -> str:
         status_code=400,
         detail="Supported formats: PDF, DOCX, TXT and MD."
     )
-
-
-def tokenize(text: str) -> list[str]:
-    tokens = re.findall(r"[A-Za-z][A-Za-z0-9+#.-]{1,}", text.lower())
-    return [word for word in tokens if word not in STOP_WORDS and len(word) > 2]
-
-
-def analyze_resume(resume: str, job: str) -> dict:
-    resume_words = set(tokenize(resume))
-    job_words = Counter(tokenize(job))
-
-    important_keywords = [
-        word for word, _ in job_words.most_common(50)
-    ]
-
-    matched = [word for word in important_keywords if word in resume_words]
-    missing = [
-        word for word in important_keywords if word not in resume_words
-    ][:18]
-
-    actions = sum(word in ACTION_WORDS for word in tokenize(resume))
-    numbers = len(re.findall(r"\b\d+(?:\.\d+)?%?\b", resume))
-
-    section_names = [
-        "education", "experience", "projects",
-        "skills", "certifications"
-    ]
-
-    sections = sum(name in resume.lower() for name in section_names)
-
-    keyword_score = round(
-        100 * len(matched) / max(1, min(len(important_keywords), 30))
-    )
-
-    impact_score = min(100, 35 + actions * 4 + min(numbers, 8) * 6)
-    structure_score = min(100, sections * 20 + 10)
-
-    overall = round(
-        0.45 * keyword_score
-        + 0.30 * impact_score
-        + 0.25 * structure_score
-    )
-
-    return {
-        "overall_score": overall,
-        "keyword_score": keyword_score,
-        "impact_score": impact_score,
-        "structure_score": structure_score,
-        "matched_keywords": matched[:20],
-        "missing_keywords": missing,
-        "action_verbs": actions,
-        "measurable_details": numbers,
-        "word_count": len(resume.split()),
-        "disclaimer": (
-            "These are heuristic indicators, not an employer ATS score "
-            "or a prediction of interview success."
-        ),
-    }
 
 
 @app.get("/")
