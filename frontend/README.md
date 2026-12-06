@@ -1,12 +1,10 @@
 # Resumind frontend
 
-React 19 + Vite. No UI or chart libraries: charts are plain SVG and animation is CSS.
+The review studio uses React and Vite. Start the complete packaged app with the instructions in the root README. During development, run the API on port 8000 and start Vite from this folder.
 
 ```bash
-npm install
-npm run dev      # proxies /api to http://127.0.0.1:8000
-npm run build
+npm ci
+npm run dev
 ```
 
-Colours live in `src/styles/tokens.css` as light and dark variable sets. Change the brand colour by
-editing `--accent` in both themes.
+Run `npm run lint` and `npm run build` to check the frontend and generate the bundle served by FastAPI. Theme variables and shared controls are in src/styles/base.css. The document illustration and report interactions use CSS transforms and respect reduced-motion preferences.

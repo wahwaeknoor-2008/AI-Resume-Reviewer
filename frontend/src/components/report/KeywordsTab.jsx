@@ -1,74 +1,19 @@
-import PieChart from './PieChart.jsx'
+import {useState} from 'react'
 import Icon from '../Icon.jsx'
-import { IMPORTANCE_LABEL } from '../../lib/report.js'
+import {IMPORTANCE_LABEL} from '../../lib/report.js'
 
-export default function KeywordsTab({ details, coverage }) {
-  const missing = details.filter((k) => !k.matched)
-  const matched = details.filter((k) => k.matched)
-
-  if (coverage.total === 0) {
-    return (
-      <div className="empty">
-        <Icon name="key" size={28} />
-        <strong>No keywords found in the job post</strong>
-        <p>Paste the full job description, including the requirements, to see which terms your resume is missing.</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="kw-tab">
-      <div className="card kw-summary">
-        <PieChart
-          suffix=""
-          size={168}
-          centerValue={`${coverage.matched}/${coverage.total}`}
-          centerLabel="covered"
-          ariaLabel={`${coverage.matched} of ${coverage.total} job keywords found in your resume`}
-          slices={[
-            { label: 'Covered', value: coverage.matched, color: 'var(--chart-good)', note: 'Found in your resume' },
-            { label: 'Missing', value: coverage.missing, color: 'var(--chart-bad)', note: 'Add only if true for you' },
-          ]}
-        />
-      </div>
-
-      <div className="kw-columns">
-        <section>
-          <h3>Missing from your resume <span className="count">{missing.length}</span></h3>
-          {missing.length === 0 ? (
-            <p className="muted">Every important term from the job post appears in your resume.</p>
-          ) : (
-            <ul className="kw-list">
-              {missing.map((item, index) => (
-                <li key={item.keyword} className={`kw-item importance-${item.importance}`} style={{ '--i': index }}>
-                  <div className="kw-item-top">
-                    <code className="kw">{item.keyword}</code>
-                    <span className={`pill pill-${item.importance}`}>{IMPORTANCE_LABEL[item.importance]}</span>
-                    <small>asked for {item.count_in_job}×</small>
-                  </div>
-                  {item.context && <blockquote>{item.context}</blockquote>}
-                  {item.where && <p>{item.where}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section>
-          <h3>Already covered <span className="count">{matched.length}</span></h3>
-          {matched.length === 0 ? (
-            <p className="muted">None of the job’s key terms appear in your resume yet.</p>
-          ) : (
-            <div className="chips">
-              {matched.map((item) => (
-                <span className="chip-good" key={item.keyword}>
-                  <Icon name="check" size={14} /> {item.keyword}
-                </span>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-    </div>
-  )
+export default function KeywordsTab({data, onEdit}) {
+  const [filter, setFilter] = useState(data.keyword_coverage.missing ? 'missing' : 'covered')
+  const [search, setSearch] = useState('')
+  const terms = data.keyword_details
+  if (!terms.length) return <div className="empty card"><Icon name="briefcase"/><strong>{data.job_provided ? 'No identifiable job terms' : 'Add a job post for a targeted review'}</strong><p>Include the role’s responsibilities and requirements to see matching terms and gaps.</p><button className="btn btn-ghost" onClick={onEdit}>Edit inputs</button></div>
+  const shown = terms.filter(k => (filter === 'covered') === k.matched && k.keyword.toLowerCase().includes(search.trim().toLowerCase()))
+  return <div className="card keyword-panel"><div className="workshop-head"><div><h3>Job keyword evidence</h3><p>{data.keyword_coverage.matched} of {terms.length} extracted terms appear in your résumé.</p></div>
+    <input type="search" aria-label="Find a keyword" placeholder="Find a keyword…" value={search} onChange={e => setSearch(e.target.value)}/></div>
+    <div className="filters">{['missing','covered'].map(f => <button className="filter" key={f} aria-pressed={filter===f} onClick={() => setFilter(f)}>{f === 'missing' ? 'Missing' : 'Covered'} · {f === 'missing' ? data.keyword_coverage.missing : data.keyword_coverage.matched}</button>)}</div>
+    {shown.map(k => <article className="kw-row" key={k.keyword}><div><strong>{k.keyword}</strong><span className="issue-chip">{IMPORTANCE_LABEL[k.importance]}</span></div>
+      <p><b>Job post</b> “{k.context}”</p>
+      {k.evidence ? <p><b>Résumé · line {k.evidence.line}</b> “{k.evidence.text}”</p> : <small>{k.matched ? 'Matched in the extracted text.' : 'If you have this experience, show where you used it in a project or role.'}</small>}</article>)}
+    {!shown.length && <p className="empty">No matching terms in this view.</p>}
+  </div>
 }

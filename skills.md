@@ -6,11 +6,11 @@ description: How to run, modify and extend Resumind, the AI Resume Reviewer (Rea
 # Resumind: project skill
 
 Resumind compares a resume with a job post and returns a ranked list of what to change, keyword gaps,
-bullet rewrites, an ATS checklist and a shortlist-outlook pie chart.
+a line-based rewrite workshop, and structure checks. A general review is available without a job posting.
 
 **Be honest about what it is.** The analysis is rule-based (keyword coverage, bullet quality, structure).
 It is not an LLM and not a real employer ATS score. Never describe the scores as probabilities or as
-"what an ATS will say". The UI already carries a disclaimer; keep it wherever numbers appear.
+"what an ATS will say". The interface describes the editing score and its weights. The older outlook field remains available to API clients.
 
 ## Layout
 
@@ -21,11 +21,11 @@ backend/
   tests/           unittest suite + sample resume/job (samples.py)
 frontend/src/
   App.jsx          Stage machine: input -> loading -> report
-  components/      Header, Hero, UploadPanel, JobPanel, InputStage, LoadingStage, Icon, ThemeToggle
-  components/report/  Report (summary + tabs), ScoreRing, PieChart, FixList, KeywordsTab, BulletsTab, ChecklistTab
-  hooks/           useTheme (light/dark), useCountUp
+  components/      Header, Hero, UploadPanel, JobPanel, InputStage, LoadingStage, Icon
+  components/report/  Report (summary + tabs), FixList, KeywordsTab, BulletsTab, ChecklistTab
+  hooks/           useTheme (light/dark)
   lib/             api.js (fetch + file validation), report.js (labels, summary text), sample.js (demo data)
-  styles/          tokens.css (themes), base.css, input.css, report.css
+  styles/          base.css (themes and controls), input.css, report.css
 app.py             Original Streamlit prototype. Legacy; do not mix with the React app.
 ```
 
@@ -45,8 +45,8 @@ cd frontend && npm run lint && npm run build
 
 ## API contract
 
-`POST /api/review` (multipart form): `resume_file` (.pdf .docx .txt .md, max 10 MB) and `job_description`.
-Returns `{ "filename": str, "analysis": {...} }`. Errors are `{ "detail": str }` with 400, 413 or 422.
+`POST /api/review` (multipart form): `resume_file` (.pdf .docx .txt .md, max 10 MB) and optional `job_description`.
+Returns `{ "filename": str, "resume_text": str, "analysis": {...} }`. Bullet locations are one-based lines in resume_text. Rewrites must use the line as well as the original text to distinguish duplicates. Errors are `{ "detail": str }` with 400, 413 or 422.
 
 `analysis` keys: `overall_score`, `keyword_score`, `impact_score`, `structure_score`, `potential_score`,
 `verdict {label, tone, summary}`, `outlook {shortlist, borderline, screened_out}` (sums to 100),
@@ -58,7 +58,7 @@ Returns `{ "filename": str, "analysis": {...} }`. Errors are `{ "detail": str }`
 
 ## Scoring (analyzer.py, `analyze_resume`)
 
-`overall = 0.45 * keyword + 0.30 * impact + 0.25 * structure`
+With detected job terms, `overall = 0.45 * keyword + 0.30 * impact + 0.25 * structure`. General reviews use `0.55 * impact + 0.45 * structure`. The API returns the weights and review mode.
 
 - keyword: weighted coverage of job keywords (critical = 3, important = 2, nice = 1)
 - impact: share of bullets with an action verb and a measurable result, minus weak-phrase penalty
@@ -81,17 +81,13 @@ change. Priority is `high`, `medium` or `low`.
 `ChecklistTab` renders it automatically.
 
 **Add a report tab.** Create the component in `components/report/`, then register it in `Report.jsx`
-in both `tabs` and `panels`. Tab panels re-animate because their `key` changes.
+in both `TABS` and `panels`. Include its findings in PrintDetails.
 
-**Change the brand colour or theme.** Edit variables in `styles/tokens.css`, for both `[data-theme='light']`
-and `[data-theme='dark']`. Use only variables in component CSS, never hard-coded colours. Chart colours are
-`--chart-good`, `--chart-warn`, `--chart-bad`. There are no purple gradients by design; keep it that way.
+**Change the brand colour or theme.** Edit semantic colours in styles/base.css. The hero paper, highlights and scanning effect live in styles/input.css.
 
 **Add an icon.** Add a path to `PATHS` in `components/Icon.jsx` (24x24, stroke style).
 
-**Add an animation.** Write CSS keyframes. Stagger lists with the `--i` custom property. Every animation must
-degrade under `prefers-reduced-motion`; the global rule is at the bottom of `base.css`, and anything with a
-long delay or infinite loop needs an explicit override (see `.bar.hit` and `.beam` in `input.css`).
+**Add an animation.** Use CSS transforms. Honour the system reduced-motion preference and the user's motion switch. Layout and controls must remain usable with motion turned off.
 
 **Add an LLM layer (optional).** Keep `analyzer.py` deterministic and testable. Put model calls in a separate
 module, merge results into the same `analysis` shape, and fall back to the rule-based output on any error.
@@ -104,10 +100,8 @@ Read the API key from an environment variable; never ship it in the frontend.
   `[add result: %, $, time saved or scale]`. Keep that pattern.
 - Theme: `data-theme` on `<html>`, saved in `localStorage` under `resumind-theme`. An inline script in
   `index.html` sets it before first paint to avoid a flash. `useTheme` adds `theme-switching` briefly for the fade.
-- Charts are plain SVG. Ring and pie arcs animate through the CSS variables `--c` (circumference) and `--len`
-  (arc length); the SVG attribute holds the final dash array. Do not add a chart library.
-- UI copy uses the original British spelling ("Analyse"). Keep new copy consistent.
-- Icons-only buttons need `aria-label`. Collapsed fix cards use `inert` so hidden content is not focusable.
+- Summary bars display values and scoring weights alongside the visuals.
+- Icon-only buttons need accessible names. Keep hidden report panels out of the tab order.
 - Years such as 2021 are not counted as measurable results (`count_metrics`).
 
 ## Before deploying

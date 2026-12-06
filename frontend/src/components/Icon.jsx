@@ -1,4 +1,17 @@
 const PATHS = {
+  studio: <><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12h8m-4-4v8"/></>,
+  example: <><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 16l2-3 2 2 3-4"/></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1.3"/><rect x="14" y="3" width="7" height="7" rx="1.3"/><rect x="3" y="14" width="7" height="7" rx="1.3"/><rect x="14" y="14" width="7" height="7" rx="1.3"/></>,
+  northeast: <path d="M6 18 18 6M7 6h11v11"/>,
+  scan: <><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 12h10"/></>,
+  briefcase: <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12c5 3 13 3 18 0M12 12v4"/></>,
+  book: <><path d="M12 6c-4-3-7-2-9-1v14c3-1 6-2 9 1 3-3 6-2 9-1V5c-2-1-5-2-9 1zm0 0v14"/></>,
+  menu: <path d="M3 6h18M3 12h18M3 18h18"/>,
+  text: <path d="M3 5h18v3M12 5v15m-4 0h8"/>,
+  download: <><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></>,
+  layers: <><path d="m2 9 10-6 10 6-10 6zm0 5 10 6 10-6"/></>,
+  lock: <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></>,
+
   upload: <><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 20h14" /></>,
   file: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></>,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,

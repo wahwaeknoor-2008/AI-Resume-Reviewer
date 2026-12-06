@@ -1,107 +1,117 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Header from './components/Header.jsx'
 import InputStage from './components/InputStage.jsx'
 import LoadingStage from './components/LoadingStage.jsx'
 import Report from './components/report/Report.jsx'
-import Icon from './components/Icon.jsx'
 import { useTheme } from './hooks/useTheme.js'
 import { requestReview, validateFile } from './lib/api.js'
 import { SAMPLE_JOB, SAMPLE_RESUME } from './lib/sample.js'
 
-// Keeps the loading animation on screen long enough to read, even on a fast server.
-const MIN_LOADING_MS = 2600
-const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+function textFile(text, name = 'My résumé.txt') {
+  return new File([text], name, {type: 'text/plain;charset=utf-8'})
+}
 
 export default function App() {
-  const { theme, toggle } = useTheme()
-  const [stage, setStage] = useState('input') // 'input' | 'loading' | 'report'
-  const [resume, setResume] = useState(null)
+  const {theme, toggle} = useTheme()
+  const [motion, setMotion] = useState(() => {
+    try { return localStorage.getItem('resumind-motion') !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches }
+    catch { return !matchMedia('(prefers-reduced-motion: reduce)').matches }
+  })
+  const [stage, setStage] = useState('input')
+  const [mode, setMode] = useState('file')
+  const [file, setFile] = useState(null)
+  const [text, setText] = useState('')
   const [job, setJob] = useState('')
-  const [data, setData] = useState(null)
-  const [filename, setFilename] = useState('')
+  const [report, setReport] = useState(null)
   const [error, setError] = useState('')
-
+  const generation = useRef(0)
+  const main = useRef(null)
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [stage])
-
-  const pickFile = useCallback((file) => {
-    if (!file) return
-    const problem = validateFile(file)
-    if (problem) {
-      setError(problem)
-      return
+    document.documentElement.dataset.motion = motion ? 'on' : 'off'
+  }, [motion])
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const change = () => {
+      let off = false
+      try { off = localStorage.getItem('resumind-motion') === 'off' } catch {}
+      setMotion(!off && !media.matches)
     }
-    setResume(file)
-    setError('')
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
   }, [])
-
-  async function runReview(file, description) {
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    if (stage !== 'input' || generation.current) main.current?.focus({preventScroll: true})
+  }, [stage])
+  function toggleMotion() {
+    const next = !motion && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    setMotion(next)
+    try { localStorage.setItem('resumind-motion', next ? 'on' : 'off') } catch {}
+  }
+  function pick(next) {
+    if (!next) return
+    const problem = validateFile(next)
+    setError(problem)
+    if (!problem) setFile(next)
+  }
+  async function review(source, description, sample = false) {
+    const problem = validateFile(source)
+    if (problem) { setError(problem); return }
+    const id = ++generation.current
     setError('')
     setStage('loading')
     try {
-      const [result] = await Promise.all([requestReview(file, description), wait(MIN_LOADING_MS)])
-      setData(result.analysis)
-      setFilename(result.filename || file.name)
+      const result = await requestReview(source, description)
+      if (generation.current !== id) return
+      setReport({...result, job: description, sample, previous: null, revision: 0})
       setStage('report')
     } catch (err) {
-      setError(err.message || 'Something went wrong. Try again.')
+      if (generation.current !== id) return
+      setError(err.message)
       setStage('input')
     }
   }
-
-  function startSample() {
-    const file = new File([SAMPLE_RESUME], 'sample-resume.txt', { type: 'text/plain' })
-    setResume(file)
-    setJob(SAMPLE_JOB)
-    runReview(file, SAMPLE_JOB)
-  }
-
-  function startOver() {
-    setResume(null)
-    setJob('')
-    setData(null)
-    setFilename('')
-    setError('')
+  function input() {
+    generation.current++
     setStage('input')
+    setError('')
   }
-
-  return (
-    <div id="top" className="app">
-      <Header theme={theme} onToggleTheme={toggle}>
-        {stage === 'report' && (
-          <button type="button" className="btn btn-quiet btn-sm" onClick={startOver}>
-            <Icon name="refresh" size={16} /> New review
-          </button>
-        )}
-      </Header>
-
-      <main key={stage} className="stage">
-        {stage === 'input' && (
-          <InputStage
-            resume={resume}
-            job={job}
-            error={error}
-            onPick={pickFile}
-            onRemove={() => setResume(null)}
-            onJobChange={setJob}
-            onDismissError={() => setError('')}
-            onAnalyze={() => runReview(resume, job)}
-            onSample={startSample}
-          />
-        )}
-        {stage === 'loading' && <LoadingStage />}
-        {stage === 'report' && data && (
-          <Report data={data} filename={filename} onNew={startOver} onEdit={() => setStage('input')} />
-        )}
-      </main>
-
-      <footer className="site-footer">
-        <div className="container">
-          <span>Resumind © 2026</span>
-          <span>Scores are heuristic signals, not a real employer ATS score or a prediction of interview success.</span>
-        </div>
-      </footer>
-    </div>
-  )
+  function newReview() {
+    if (stage === 'report' && !report.sample) {
+      setFile(null)
+      setText('')
+      setJob('')
+      setMode('file')
+    }
+    input()
+  }
+  function editInputs() {
+    setJob(report.job)
+    if (report.revision || report.sample || mode === 'text') {
+      setMode('text')
+      setText(report.resume_text)
+    }
+    input()
+  }
+  function sample() { review(textFile(SAMPLE_RESUME, 'Alex Morgan · Sample.txt'), SAMPLE_JOB, true) }
+  async function recheck(draft) {
+    const id = ++generation.current
+    const source = textFile(draft, report.filename.replace(/\.[^.]+$/, '') + '.txt')
+    const problem = validateFile(source)
+    if (problem) throw new Error(problem)
+    const result = await requestReview(source, report.job)
+    if (generation.current !== id) return
+    setReport({...result, job: report.job, sample: report.sample, revision: report.revision + 1, previous: report.analysis})
+    if (!report.sample) { setText(result.resume_text); setMode('text') }
+  }
+  const ready = mode === 'text' ? Boolean(text.trim()) : Boolean(file)
+  return <Header theme={theme} onTheme={toggle} motion={motion} onMotion={toggleMotion} stage={stage} sample={report?.sample} onInput={newReview} onSample={sample}>
+    <main ref={main} tabIndex={-1}>
+      {stage === 'input' && <InputStage input={{mode, setMode: next => {setMode(next); setError('')}, file, text, setText: next => {setText(next); setError('')}, onPick:pick, onRemove:() => {setFile(null); setError('')}}}
+        job={job} onJob={setJob} error={error} ready={ready} motion={motion}
+        onReview={() => review(mode === 'text' ? textFile(text) : file, job)} onSample={sample}/>}
+      {stage === 'loading' && <LoadingStage/>}
+      {stage === 'report' && <Report key={report.revision} report={report} onEdit={editInputs} onRecheck={recheck}/>}
+    </main>
+  </Header>
 }

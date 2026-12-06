@@ -45,6 +45,40 @@ class AnalyzerTests(unittest.TestCase):
         matched = {k["keyword"] for k in result["keyword_details"] if k["matched"]}
         self.assertIn("python", matched)
 
+    def test_general_review_uses_only_writing_and_structure(self):
+        report = analyze_resume(SAMPLE_RESUME, "")
+        self.assertEqual(report["mode"], "general")
+        self.assertEqual(report["weights"], {"impact": 55, "structure": 45, "keywords": 0})
+        self.assertEqual(report["overall_score"], round(0.55 * report["impact_score"] + 0.45 * report["structure_score"]))
+
+    def test_duplicate_points_to_exact_source_line(self):
+        bullet = "Worked on testing the new checkout page"
+        resume = f"Experience\n- {bullet}\n\n- {bullet}\nSkills\nPython"
+        report = analyze_resume(resume, "Requirements\nPython")
+        fix = next(f for f in report["bullet_fixes"] if f["line"] == 4)
+        self.assertEqual(fix["section"], "Experience")
+        self.assertEqual(fix["original"], bullet)
+        self.assertIn("Repeats the bullet on line 2", fix["issues"])
+        evidence = next(k["evidence"] for k in report["keyword_details"] if k["keyword"] == "python")
+        self.assertEqual(evidence, {"line": 6, "text": "Python"})
+
+    def test_repeated_preferred_terms_keep_their_priority(self):
+        report = analyze_resume("Skills\nExcel", "Requirements\n- Scheduling\nNice to have\n- Docker skills\n- Docker")
+        terms = {k["keyword"]: k for k in report["keyword_details"]}
+        self.assertEqual(terms["docker"]["importance"], "nice")
+        self.assertEqual(terms["scheduling"]["importance"], "critical")
+
+    def test_workshop_keeps_full_bullet_for_revision(self):
+        long_text = "Responsible for reviewing " + "documents for the operations team " * 11
+        report = analyze_resume("Experience\n- " + long_text, "")
+        self.assertEqual(report["bullet_fixes"][0]["original"], long_text.strip())
+
+    def test_recheck_updates_the_score_and_resolves_the_issue(self):
+        baseline = analyze_resume("Experience\n- Worked on building internal dashboards", "")
+        revised = analyze_resume("Experience\n- Built internal dashboards used by 12 support engineers", "")
+        self.assertGreater(revised["overall_score"], baseline["overall_score"])
+        self.assertEqual(revised["bullet_fixes"], [])
+
     def test_empty_job_does_not_crash(self):
         result = analyze_resume(SAMPLE_RESUME, "hello")
         self.assertEqual(result["keyword_coverage"]["total"], 0)

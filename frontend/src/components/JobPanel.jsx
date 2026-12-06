@@ -1,36 +1,9 @@
 import Icon from './Icon.jsx'
-
-export default function JobPanel({ value, onChange }) {
-  const chars = value.length
-  const level = Math.min(1, chars / 1200)
-  const label =
-    chars === 0 ? 'Paste the full job post' : chars < 400 ? 'A longer post gives better matches' : 'Good amount of detail'
-
-  return (
-    <section className="panel" aria-labelledby="job-title">
-      <header className="panel-head">
-        <span className="panel-icon"><Icon name="target" /></span>
-        <div>
-          <h2 id="job-title">The job post</h2>
-          <p>Paste the responsibilities and requirements.</p>
-        </div>
-      </header>
-
-      <textarea
-        className="job-input"
-        aria-label="Job description"
-        placeholder={'Paste the job description here.\n\nInclude responsibilities, qualifications and the skills the role asks for.'}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-
-      <div className="meter" aria-hidden="true">
-        <span style={{ transform: `scaleX(${level})` }} />
-      </div>
-      <div className="meter-row">
-        <span>{label}</span>
-        <span>{chars.toLocaleString()} characters</span>
-      </div>
-    </section>
-  )
+export default function JobPanel({value, onChange}) {
+  const count = value.trim() ? value.trim().split(/\s+/).length : 0
+  return <section className="input-card job-card">
+    <header className="input-head"><span className="tile-icon apricot"><Icon name="briefcase" size={20}/></span><h3><label htmlFor="job">Job description</label></h3><small className="optional">Optional</small></header>
+    <p className="field-hint">Add a job post to find the skills your résumé may be missing.</p>
+    <div className="job-box"><textarea id="job" value={value} onChange={e => onChange(e.target.value)} placeholder="Paste the job description here…"/><div className="job-meta"><span>{count} {count === 1 ? 'word' : 'words'}</span>{count > 0 && <button className="text-btn" onClick={() => onChange('')}>Clear</button>}</div></div>
+  </section>
 }

@@ -1,188 +1,80 @@
-import { useState } from 'react'
+import {useEffect, useRef, useState} from 'react'
 import Icon from '../Icon.jsx'
-import ScoreRing from './ScoreRing.jsx'
-import PieChart from './PieChart.jsx'
 import FixList from './FixList.jsx'
-import KeywordsTab from './KeywordsTab.jsx'
 import BulletsTab from './BulletsTab.jsx'
+import KeywordsTab from './KeywordsTab.jsx'
 import ChecklistTab from './ChecklistTab.jsx'
-import { buildSummary } from '../../lib/report.js'
+import {buildSummary, downloadText} from '../../lib/report.js'
 
-function ScoreCard({ data }) {
-  const bars = [
-    { label: 'Keyword match', value: data.keyword_score, weight: '45% of overall' },
-    { label: 'Impact', value: data.impact_score, weight: '30% of overall' },
-    { label: 'Structure', value: data.structure_score, weight: '25% of overall' },
-  ]
-  const gain = Math.max(0, data.potential_score - data.overall_score)
+const TABS = [
+  ['fixes', 'Fix list', 'list'], ['bullets','Rewrite workshop','edit'],
+  ['keywords','Job keywords','key'], ['checklist','Structure checks','layers']
+]
 
-  return (
-    <section className="card score-card" aria-labelledby="score-title">
-      <div className="score-top">
-        <ScoreRing score={data.overall_score} tone={data.verdict.tone} />
-        <div className="verdict">
-          <span className={`pill pill-tone-${data.verdict.tone}`}>{data.verdict.label}</span>
-          <h2 id="score-title">{data.verdict.summary}</h2>
-        </div>
-      </div>
-
-      <ul className="bars">
-        {bars.map((bar, index) => (
-          <li key={bar.label}>
-            <div className="bar-label"><strong>{bar.label}</strong><span>{bar.value}<small>/100</small></span></div>
-            <div className="track"><i style={{ width: `${bar.value}%`, '--i': index }} /></div>
-            <small>{bar.weight}</small>
-          </li>
-        ))}
-      </ul>
-
-      {gain > 0 && (
-        <div className="potential">
-          <p>Up to <b>{data.potential_score}</b> if you fix what is true for you</p>
-          <div className="potential-track">
-            <i className="now" style={{ width: `${data.overall_score}%` }} />
-            <i className="more" style={{ left: `${data.overall_score}%`, width: `${gain}%` }} />
-          </div>
-        </div>
-      )}
-    </section>
-  )
+function PrintDetails({data}) {
+  return <section className="print-details">
+    <h2>Priority fixes</h2>{data.actions.map(a => <article key={a.id}><h3>{a.title} · {a.priority} priority</h3><p>{a.detail}</p></article>)}
+    <h2>Bullet feedback</h2>{data.bullet_fixes.map(f => <article key={f.line}><b>{f.section} · line {f.line}</b><blockquote>{f.original}</blockquote><p>{f.issues.join(' · ')}</p><p>{f.why}</p><p>Rewrite prompt — {f.rewrite_hint}</p></article>)}
+    <h2>Job terms</h2>{data.keyword_details.length ? data.keyword_details.map(k => <article key={k.keyword}><b>{k.keyword} · {k.matched ? 'Covered' : 'Missing'}</b><p>{k.context}</p></article>) : <p>No identifiable terms in this review.</p>}
+    <h2>Structure checks</h2>{data.checks.map(c => <p key={c.label}><b>{c.label}</b> — {c.detail}</p>)}
+    <h2>Sections</h2>{data.sections.map(s => <p key={s.key}><b>{s.label}</b> — {s.found ? 'Found' : s.tip}</p>)}
+  </section>
 }
 
-function OutlookCard({ outlook, disclaimer }) {
-  return (
-    <section className="card outlook-card" aria-labelledby="outlook-title">
-      <h2 id="outlook-title">Shortlist outlook</h2>
-      <p className="muted">How this resume is likely to fare in a first screen for this job.</p>
-      <PieChart
-        centerValue={`${outlook.shortlist}%`}
-        centerLabel="likely"
-        ariaLabel={`Shortlist outlook: ${outlook.shortlist}% likely, ${outlook.borderline}% borderline, ${outlook.screened_out}% unlikely`}
-        slices={[
-          { label: 'Likely shortlisted', value: outlook.shortlist, color: 'var(--chart-good)', note: 'Strong enough to pass a first screen' },
-          { label: 'Borderline', value: outlook.borderline, color: 'var(--chart-warn)', note: 'Could go either way' },
-          { label: 'Likely screened out', value: outlook.screened_out, color: 'var(--chart-bad)', note: 'Gaps a screener would notice' },
-        ]}
-      />
-      <p className="fine-print">{disclaimer}</p>
-    </section>
-  )
-}
-
-export default function Report({ data, filename, onNew, onEdit, initialTab = 'fixes' }) {
-  const [tab, setTab] = useState(initialTab)
-  const [copied, setCopied] = useState(false)
-  const [printing, setPrinting] = useState(false)
-
-  const actions = data.actions || []
-  const missingCount = data.keyword_coverage?.missing ?? 0
-
-  const tabs = [
-    { id: 'fixes', label: 'Fix list', count: actions.length },
-    { id: 'keywords', label: 'Keywords', count: missingCount },
-    { id: 'bullets', label: 'Bullets', count: (data.bullet_fixes || []).length },
-    { id: 'checklist', label: 'Checklist' },
-  ]
-
-  const panels = {
-    fixes: <FixList actions={actions} />,
-    keywords: <KeywordsTab details={data.keyword_details || []} coverage={data.keyword_coverage} />,
-    bullets: <BulletsTab fixes={data.bullet_fixes || []} />,
-    checklist: <ChecklistTab checks={data.checks || []} sections={data.sections || []} stats={data.stats} />,
-  }
-
-  async function copySummary() {
-    try {
-      await navigator.clipboard.writeText(buildSummary(data, filename))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      /* clipboard unavailable */
+export default function Report({report, onEdit, onRecheck}) {
+  const heading = useRef(null)
+  useEffect(() => {
+    if (report.revision) {
+      window.scrollTo(0, 0)
+      heading.current?.focus({preventScroll:true})
     }
+  }, [report.revision])
+  const data = report.analysis
+  const [tab, setTab] = useState('fixes')
+  const [drafts, setDrafts] = useState({})
+  const [reviewed, setReviewed] = useState(new Set())
+  const [copyStatus, setCopyStatus] = useState('')
+  const targeted = data.mode === 'targeted'
+  const delta = report.previous && data.overall_score - report.previous.overall_score
+  const bars = [
+    ...(targeted ? [['Keyword match',data.keyword_score,data.weights.keywords]] : []),
+    ['Writing impact',data.impact_score,data.weights.impact], ['Structure',data.structure_score,data.weights.structure]
+  ]
+  async function copySummary() {
+    try { await navigator.clipboard.writeText(buildSummary(data,report.filename)); setCopyStatus('Copied summary') }
+    catch { downloadText(buildSummary(data,report.filename),'review-summary.txt'); setCopyStatus('Downloaded summary') }
   }
-
-  function printReport() {
-    setPrinting(true) // renders every tab so the printout is complete
-    window.setTimeout(() => {
-      window.print()
-      setPrinting(false)
-    }, 80)
+  function toggleReviewed(id) {
+    setReviewed(old => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next })
   }
-
-  function onKeyDown(event) {
-    const index = tabs.findIndex((t) => t.id === tab)
-    if (event.key === 'ArrowRight') setTab(tabs[(index + 1) % tabs.length].id)
-    if (event.key === 'ArrowLeft') setTab(tabs[(index - 1 + tabs.length) % tabs.length].id)
+  function keyNav(e, index) {
+    const step = {ArrowLeft:-1,ArrowRight:1}[e.key]
+    const next = step ? (index + step + TABS.length) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length-1 : -1
+    if (next < 0) return
+    e.preventDefault()
+    setTab(TABS[next][0])
+    document.getElementById('tab-'+TABS[next][0])?.focus()
   }
-
-  return (
-    <section className="container report">
-      <div className="report-head">
-        <div>
-          <h1>Your resume review</h1>
-          <p className="muted">Results for <strong>{filename}</strong></p>
-        </div>
-        <div className="report-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>
-            <Icon name="edit" size={16} /> Edit inputs
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={copySummary}>
-            <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copied' : 'Copy summary'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={printReport}>
-            <Icon name="print" size={16} /> Save as PDF
-          </button>
-        </div>
-      </div>
-
-      <div className="summary-grid">
-        <ScoreCard data={data} />
-        <OutlookCard outlook={data.outlook} disclaimer={data.disclaimer} />
-      </div>
-
-      {data.strengths?.length > 0 && (
-        <section className="card strengths" aria-labelledby="strengths-title">
-          <h2 id="strengths-title">What is already working</h2>
-          <ul>
-            {data.strengths.map((item) => (
-              <li key={item}><Icon name="check" size={18} /> {item}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div className="tabs" role="tablist" aria-label="Report sections" onKeyDown={onKeyDown}>
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`tab-${item.id}`}
-            aria-selected={tab === item.id}
-            aria-controls={`panel-${item.id}`}
-            tabIndex={tab === item.id ? 0 : -1}
-            className="tab"
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-            {item.count !== undefined && <span className="tab-count">{item.count}</span>}
-          </button>
-        ))}
-      </div>
-
-      {tabs.map((item) => (
-        <div
-          key={item.id === tab ? `${item.id}-active` : item.id}
-          className={`tab-panel ${printing ? 'is-printing' : ''}`}
-          role="tabpanel"
-          id={`panel-${item.id}`}
-          aria-labelledby={`tab-${item.id}`}
-          hidden={!printing && tab !== item.id}
-        >
-          <h2 className="print-title">{item.label}</h2>
-          {(printing || tab === item.id) && panels[item.id]}
-        </div>
-      ))}
-    </section>
-  )
+  const panels = {
+    fixes:<FixList actions={data.actions} reviewed={reviewed} onToggle={toggleReviewed} onTab={setTab}/>,
+    bullets:<BulletsTab report={report} drafts={drafts} setDrafts={setDrafts} onRecheck={onRecheck}/>,
+    keywords:<KeywordsTab data={data} onEdit={onEdit}/>,
+    checklist:<ChecklistTab checks={data.checks} sections={data.sections} stats={data.stats}/>
+  }
+  return <div className="page report-page">
+    <div className="report-head"><div><span className="eyebrow"><span className="studio-line"/>{report.sample ? 'Sample review' : 'Review studio'}</span>
+      <h1 tabIndex={-1} ref={heading}>Your review report</h1><p>{report.filename} <span>·</span> {targeted ? 'Role-specific review' : 'General review'}</p></div>
+      <button className="btn btn-ghost" onClick={onEdit}><Icon name="edit" size={15}/>Edit inputs</button></div>
+    {report.previous && <div className="revision-status" role="status"><Icon name="check" size={19}/><div><b>Revision {report.revision} checked.</b> Editing score {report.previous.overall_score} → {data.overall_score} ({delta > 0 ? '+' : ''}{delta}). Flagged bullets {report.previous.bullet_fixes.length} → {data.bullet_fixes.length}.</div><button className="text-btn" onClick={() => downloadText(report.resume_text,'revised-resume.txt')}><Icon name="download" size={15}/>Revised text</button></div>}
+    <div className="report-overview">
+      <div className="score-board"><span className="eyebrow">Editing score</span><div className="score-number">{data.overall_score}<small>/100</small></div>
+        <strong>{data.verdict.label}</strong><p>{targeted ? 'Based on wording, structure and the job post.' : 'Based on wording and structure.'}</p></div>
+      <div className="breakdown card"><h2>Score breakdown</h2>{bars.map(([label,val,weight]) => <div className="score-row" key={label}><div><b>{label}</b><small>{weight}% weight</small><strong>{val}<span>/100</span></strong></div><div className="bar"><i style={{width:val+'%'}}/></div></div>)}</div>
+    </div>
+    <div className="strengths"><Icon name="check" size={17}/><div><b>Worth keeping</b><p>{data.strengths.join(' · ')}</p></div></div>
+    <div className="report-nav" role="tablist" aria-label="Review findings">{TABS.map(([id,label,icon],i) => <button key={id} id={'tab-'+id} role="tab" tabIndex={id===tab ? 0 : -1} aria-selected={id===tab} aria-controls={'panel-'+id} onClick={() => setTab(id)} onKeyDown={e => keyNav(e,i)}><Icon name={icon} size={16}/>{label}</button>)}</div>
+    {TABS.map(([id]) => <section role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} className="report-panel" key={id} hidden={tab!==id}>{tab === id && panels[id]}</section>)}
+    <PrintDetails data={data}/>
+    <footer className="report-tools"><small>Rule-based editing feedback. Scores guide revisions.</small><div><button className="btn btn-ghost" onClick={copySummary}><Icon name="copy" size={15}/>{copyStatus || 'Copy summary'}</button><button className="btn btn-ghost" onClick={() => window.print()}><Icon name="print" size={15}/>Print / save PDF</button></div></footer>
+  </div>
 }

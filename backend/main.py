@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from docx import Document
 from pypdf import PdfReader
@@ -8,7 +10,7 @@ from io import BytesIO
 
 from analyzer import analyze_resume
 
-app = FastAPI(title="AI Resume Reviewer API", version="2.0.0")
+app = FastAPI(title="AI Resume Reviewer API", version="3.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -51,8 +53,15 @@ def extract_text(filename: str, content: bytes) -> str:
     )
 
 
+WEB_BUILD = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+if WEB_BUILD.is_dir():
+    app.mount("/assets", StaticFiles(directory=WEB_BUILD / "assets"), name="assets")
+
 @app.get("/")
-def home():
+def home(request: Request):
+    if WEB_BUILD.is_dir() and "text/html" in request.headers.get("accept", ""):
+        return FileResponse(WEB_BUILD / "index.html")
+
     return {
         "message": "AI Resume Reviewer API is running!",
         "docs": "/docs",
@@ -67,7 +76,7 @@ def health():
 @app.post("/api/review")
 async def review_resume(
     resume_file: UploadFile = File(...),
-    job_description: str = Form(...),
+    job_description: str = Form(""),
 ):
     allowed_types = {".pdf", ".docx", ".txt", ".md"}
     filename = resume_file.filename or ""
@@ -78,7 +87,7 @@ async def review_resume(
             detail="Please upload a PDF, DOCX, TXT or MD file."
         )
 
-    content = await resume_file.read()
+    content = await resume_file.read(10 * 1024 * 1024 + 1)
 
     if not content:
         raise HTTPException(status_code=400, detail="The file is empty.")
@@ -87,12 +96,6 @@ async def review_resume(
         raise HTTPException(
             status_code=413,
             detail="Maximum resume size is 10 MB."
-        )
-
-    if not job_description.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Please provide a job description."
         )
 
     resume_text = extract_text(filename, content)
@@ -108,4 +111,5 @@ async def review_resume(
     return {
         "filename": filename,
         "analysis": results,
+        "resume_text": resume_text,
     }
