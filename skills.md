@@ -40,7 +40,7 @@ cd frontend && npm install && npm run dev
 
 # Checks
 cd backend && python3 -m unittest discover -s . -p "test_*.py" -t .
-cd frontend && npm run lint && npm run build
+cd frontend && npm test && npm run lint && npm run build
 ```
 
 ## API contract
@@ -75,15 +75,15 @@ add it to `GENERIC_WORDS`. Add a case to `tests/test_analyzer.py`.
 
 **Add a new fix.** Inside `analyze_resume`, call `add(priority, category, title, detail, impact, **extra)`.
 Extras `keywords=[{keyword, context}]` and `examples=[str]` are rendered by `FixList.jsx` with no frontend
-change. Priority is `high`, `medium` or `low`.
+change. For wording and impact fixes, source_line opens the corresponding bullet in Rewrites. Priority is `high`, `medium` or `low`.
 
 **Add an ATS or format check.** Append `{label, status, detail}` to `checks` (status: `pass`, `warn`, `fail`).
 `ChecklistTab` renders it automatically.
 
 **Add a report tab.** Create the component in `components/report/`, then register it in `Report.jsx`
-in both `TABS` and `panels`. Include its findings in PrintDetails.
+in both `TABS` and `panels`. Include its findings in PrintDetails.jsx.
 
-**Change the brand colour or theme.** Edit semantic colours in styles/base.css. The hero paper, highlights and scanning effect live in styles/input.css.
+**Change the brand colour or theme.** Edit semantic colours in styles/base.css. The illustration and form layout live in styles/input.css.
 
 **Add an icon.** Add a path to `PATHS` in `components/Icon.jsx` (24x24, stroke style).
 

@@ -1,4 +1,14 @@
-import Icon from './Icon.jsx'
-export default function LoadingStage() {
-  return <section className="loading" role="status"><div className="loading-tile"><Icon name="scan" size={44}/></div><h1>Reviewing your résumé…</h1><p>Checking your wording, evidence and structure.</p></section>
+export default function LoadingStage({ onCancel }) {
+  return (
+    <section className="loading">
+      <div role="status">
+        <h1>Reviewing your résumé…</h1>
+        <div className="progress" />
+        <p>Checking your wording and structure.</p>
+      </div>
+      <button className="text-btn" onClick={onCancel}>
+        Cancel
+      </button>
+    </section>
+  )
 }

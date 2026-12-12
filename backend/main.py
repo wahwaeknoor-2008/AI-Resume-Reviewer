@@ -4,6 +4,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from docx import Document
 from pypdf import PdfReader
 from io import BytesIO
@@ -44,7 +45,7 @@ def extract_text(filename: str, content: bytes) -> str:
     except Exception as exc:
         raise HTTPException(
             status_code=422,
-            detail="Could not read this resume file."
+            detail="We couldn’t read this file. Try exporting it again or paste the résumé text."
         ) from exc
 
     raise HTTPException(
@@ -55,7 +56,8 @@ def extract_text(filename: str, content: bytes) -> str:
 
 WEB_BUILD = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 if WEB_BUILD.is_dir():
-    app.mount("/assets", StaticFiles(directory=WEB_BUILD / "assets"), name="assets")
+    assets = StaticFiles(directory=WEB_BUILD / "assets")
+    app.mount("/assets", GZipMiddleware(assets, minimum_size=1024, compresslevel=5), name="assets")
 
 @app.get("/")
 def home(request: Request):
@@ -103,7 +105,7 @@ async def review_resume(
     if not resume_text.strip():
         raise HTTPException(
             status_code=422,
-            detail="No readable text found. Scanned PDFs need OCR."
+            detail="No readable text found. For scans, use text recognition first or paste the text."
         )
 
     results = analyze_resume(resume_text, job_description)

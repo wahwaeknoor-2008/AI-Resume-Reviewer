@@ -24,17 +24,17 @@ Open the same address. Run these commands from the unzipped project folder.
 
 ### GitHub Codespaces
 
-Place the project contents at the repository root, including the .devcontainer folder. Create or rebuild the Codespace, then open **Resumind Studio** on port **8000** from the Ports panel. For an existing Codespace, run `bash start.sh` in the project folder. Setup may take a minute on the first launch.
+Place the project contents at the repository root, including the .devcontainer folder. Create or rebuild the Codespace, then open **Resumind Studio** on port **8000** from the Ports panel. To check startup, read `/tmp/resumind-start.log`. If you need to restart the app manually, run `bash start.sh` in the project folder. Setup may take a minute on the first launch.
 
 ## Try the revision workflow
 
-1. Open **Explore a sample report**, or submit your own résumé. For scanned PDFs, paste OCR text.
+1. Open **View sample report**, or submit your own résumé. For scanned PDFs, paste OCR text.
 2. Open a finding in **Fix list**. Follow its link to the relevant evidence. Check **Reviewed** to track what you have read in this report.
-3. In **Rewrite workshop**, choose a bullet. Edit the original or start from the rewrite prompt. Replace bracketed prompts with genuine details.
-4. Select **Recheck edits** to analyze the revised résumé. Compare the score and flagged-bullet counts, then use **Revised text** to download the plain-text draft. Transfer your changes into the formatted document.
-5. Use **Print / save PDF** for the complete report, including findings from all four tabs.
+3. In **Rewrites**, choose a bullet. Edit the original or start from the rewrite prompt. Replace bracketed prompts with genuine details.
+4. Select **Recheck edits** to analyze the revised résumé. Compare the score and flagged-bullet counts, then use **Download revised text** to download the plain-text draft. Transfer your changes into the formatted document.
+5. Use **Print / PDF** for the complete report, including findings from all four tabs.
 
-Scores reflect word patterns and document structure. For a posting with recognized terms, keyword coverage contributes 45%, writing impact 30%, and structure 25%. A general review uses 55% impact and 45% structure. Keyword checks detect wording and cannot verify proficiency. No API key is needed. The app processes files in memory. Refreshing the page clears review content. Theme and motion preferences are stored on the device.
+Scores reflect word patterns and document structure. For a posting with recognized terms, keyword coverage contributes 45%, writing impact 30%, and structure 25%. A general review uses 55% impact and 45% structure. Keyword checks detect wording and cannot verify proficiency. No API key is needed. The server discards uploaded files after processing. Refreshing the page clears review content. Theme and motion preferences are stored on the device.
 
 ## Develop the project
 
@@ -59,10 +59,12 @@ Open the Vite address printed in the terminal. Its proxy sends API calls to port
 
 ## Checks and entry points
 
+To verify the built app, try a sample report and a general review with pasted text. Follow a finding to Rewrites, change two lines, switch tabs and recheck. Verify the revised text and printed report. Repeat with a narrow viewport, keyboard navigation, dark mode and reduced motion.
+
 - Backend tests — from backend, run `python -m unittest discover -s tests`.
-- Frontend — from frontend, run `npm run lint` and `npm run build`.
+- Frontend — from frontend, run `npm test`, `npm run lint` and `npm run build`.
 - backend/analyzer.py contains the scoring rules, evidence locations and rewrite diagnostics.
 - backend/main.py exposes POST /api/review and serves the compiled web app. The multipart request accepts resume_file and an optional job_description. Responses include filename, resume_text and analysis.
-- frontend/src contains the React studio, CSS 3D document illustration and interactive report.
-- app.py is the original Streamlit prototype. Run the studio through start.sh for the new interface.
+- frontend/src contains the React studio, editorial illustration and interactive report.
+- app.py is the original Streamlit prototype. To use that version separately, install the root requirements.txt and run `streamlit run app.py`. The React studio runs through start.sh.
 - For a split frontend/API deployment set VITE_API_URL at build time and configure CORS for the frontend origin.

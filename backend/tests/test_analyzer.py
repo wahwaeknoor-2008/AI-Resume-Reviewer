@@ -79,6 +79,17 @@ class AnalyzerTests(unittest.TestCase):
         self.assertGreater(revised["overall_score"], baseline["overall_score"])
         self.assertEqual(revised["bullet_fixes"], [])
 
+    def test_evidence_links_point_to_relevant_rewrite_lines(self):
+        bullet = "Built a reporting tool for the team"
+        resume = f"Experience\n- {bullet}\n- Worked on 12 projects for our clients\n- {bullet}"
+        result = analyze_resume(resume, "")
+        fixes = {fix["line"]: fix for fix in result["bullet_fixes"]}
+        links = [action["source_line"] for action in result["actions"] if "source_line" in action]
+        self.assertEqual(set(links), {2, 3, 4})
+        self.assertTrue(all(line in fixes for line in links))
+        repeated = next(a for a in result["actions"] if a["title"] == "Replace repeated bullets")
+        self.assertEqual(repeated["source_line"], 4)
+
     def test_empty_job_does_not_crash(self):
         result = analyze_resume(SAMPLE_RESUME, "hello")
         self.assertEqual(result["keyword_coverage"]["total"], 0)

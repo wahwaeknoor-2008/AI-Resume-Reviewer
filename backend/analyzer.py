@@ -115,12 +115,12 @@ SECTION_LABELS = {
 SECTION_WEIGHTS = {"experience": 25, "skills": 20, "education": 15, "summary": 10, "projects": 10}
 
 SECTION_TIPS = {
-    "summary": "Add a 2-3 line summary that names the role you want and your strongest proof point.",
-    "experience": "Use a standard 'Experience' heading so ATS software can read your work history.",
+    "summary": "In two or three lines, name your target role and one result that shows your experience.",
+    "experience": "Put your work history under an Experience heading, with a separate line for each contribution.",
     "education": "Add an 'Education' heading with your degree, school and graduation year.",
-    "skills": "Add a 'Skills' section that lists the tools and technologies from the job post you really use.",
+    "skills": "List the tools you use under a Skills heading.",
     "projects": "Projects help when experience is light. Add one or two with the result they produced.",
-    "certifications": "Optional: list certifications that the job post mentions.",
+    "certifications": "List relevant certifications if you have them. This section is optional.",
 }
 
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#]*(?:[./][A-Za-z0-9+#]+)*")
@@ -436,11 +436,11 @@ def build_bullet_fix(info: dict) -> dict | None:
 
     steps = []
     if not info["has_verb"] or info["weak_phrase"]:
-        steps.append("Start with a verb like Built, Led, Automated or Reduced.")
+        steps.append("Start with what you did. Try “Built”, “Led” or “Reduced”.")
     if not info["has_metric"]:
         steps.append("Name the users, scope or result. Use a number when you can verify it.")
     if info["too_long"]:
-        steps.append("Cut to one clear outcome, or split into two bullets (aim for under 25 words).")
+        steps.append("Keep one clear outcome here. Move any separate achievement to a new bullet in your original file.")
 
     why = []
     if info.get("duplicate_line"):
@@ -449,7 +449,7 @@ def build_bullet_fix(info: dict) -> dict | None:
     if info["weak_phrase"] or not info["has_verb"]:
         why.append("The opening makes it harder to tell which part of the work you owned.")
     if not info["has_metric"]:
-        why.append("A reader can see the task more easily than its scale or effect. A specific qualitative outcome can work too.")
+        why.append("The reader may need more context to judge the scale of your work. A concrete example can help if you don’t have figures.")
     if info["too_long"] or info["too_short"]:
         why.append("A reader needs enough detail to understand one clear contribution at a glance.")
     return {
@@ -563,6 +563,9 @@ def analyze_resume(resume: str, job: str) -> dict:
             "detail": detail, "impact": pts(impact), **extra,
         })
 
+    def first_line(predicate):
+        return next(b["line"] for b in bullets if predicate(b))
+
     def kw_gain(item):
         # Discounted: you can only add keywords that are true for you.
         return 0.6 * 0.45 * 100 * item["weight"] / total_weight
@@ -573,21 +576,21 @@ def analyze_resume(resume: str, job: str) -> dict:
             continue
         top = missing[:6]
         if importance == "critical":
-            title = f"Check {len(missing)} missing requirement keyword{'s' if len(missing) != 1 else ''} from the job post"
-            detail = ("These terms appear in the requirements. Add each one only where it is true: "
-                      "in your Skills list and in at least one bullet that shows how you used it.")
+            title = f"Check {len(missing)} missing term{'s' if len(missing) != 1 else ''} from the job requirements"
+            detail = ("The job description mentions the following terms. "
+                      "If you have this experience, describe where you used it and what changed.")
         else:
-            title = f"Work in {len(missing)} supporting keyword{'s' if len(missing) != 1 else ''}"
-            detail = "Lower priority than the must-haves, but they help your resume read as written for this role."
+            title = f"Review {len(missing)} supporting keyword{'s' if len(missing) != 1 else ''}"
+            detail = "Use the employer’s wording where it accurately describes your work."
         add(priority, "Keywords", title, detail, sum(kw_gain(k) for k in missing),
             keywords=[{"keyword": k["label"], "context": k["context"]} for k in top])
 
     if not has_email:
-        add("high", "Contact", "Add an email address", "Recruiters and ATS software look for an email first. Put it at the top, as plain text.", structure_weight * 10)
+        add("high", "Contact", "Add an email address", "Put your email near your name as selectable text.", structure_weight * 10)
     if not has_phone:
-        add("medium", "Contact", "Add a phone number", "A phone number lets recruiters reach you faster. Keep it as plain text, not inside an image.", structure_weight * 5)
+        add("medium", "Contact", "Add a phone number", "Include a phone number near your email if you’re comfortable taking calls.", structure_weight * 5)
     if not has_link:
-        add("low", "Contact", "Add a LinkedIn or portfolio link", "A link gives reviewers a way to verify and see more of your work.", structure_weight * 5)
+        add("low", "Contact", "Add a LinkedIn or portfolio link", "Give the reader a way to see examples of your work.", structure_weight * 5)
 
     section_priority = {"experience": "high", "skills": "high", "education": "medium", "summary": "medium", "projects": "low"}
     for key, weight in SECTION_WEIGHTS.items():
@@ -596,28 +599,32 @@ def analyze_resume(resume: str, job: str) -> dict:
 
     if n_bullets and metric_ratio < 0.4:
         add("high" if metric_ratio < 0.2 else "medium", "Impact",
-            f"Quantify more bullets ({with_metric} of {n_bullets} have a measurable result)",
+            f"Show the scale of your work ({with_metric} of {n_bullets} bullets include a number)",
             "Choose a bullet where scope or results are unclear. Describe who benefited, how large the task was, or what changed. "
             "Only use figures you can defend in an interview.",
-            impact_weight * (45 - metric_part))
+            impact_weight * (45 - metric_part), source_line=first_line(lambda b: not b["has_metric"]))
     if weak_found:
         unique = list(dict.fromkeys(weak_found))
         add("medium", "Wording", f"Replace {len(weak_found)} weak phrase{'s' if len(weak_found) != 1 else ''}",
-            "Phrases like these describe duties, not results. Swap them for a verb that shows what you did.",
-            impact_weight * weak_penalty, examples=[f"\u201c{p}\u201d" for p in unique[:5]])
+            "Replace vague descriptions of your duties with a verb that shows what you did.",
+            impact_weight * weak_penalty, source_line=first_line(lambda b: b["weak_phrase"]),
+            examples=[f"\u201c{p}\u201d" for p in unique[:5]])
     if n_bullets and verb_ratio < 0.7:
         add("medium", "Wording", "Open more bullets with a strong action verb",
             f"Only {with_verb} of {n_bullets} bullets start with one.",
-            impact_weight * (40 - verb_part), examples=["Built", "Led", "Automated", "Reduced", "Launched"])
+            impact_weight * (40 - verb_part), source_line=first_line(lambda b: not b["has_verb"]),
+            examples=["Built", "Led", "Automated", "Reduced", "Launched"])
     if long_count >= 2:
-        add("low", "Wording", f"Shorten {long_count} long bullets", "Bullets over about 30 words are hard to scan. Keep one idea and one result per bullet.", 0.5)
+        add("low", "Wording", f"Shorten {long_count} long bullets", "Keep one idea and one result per bullet.",
+            0.5, source_line=first_line(lambda b: b["too_long"]))
     if words_total < 250:
-        add("high", "Length", "Your resume is very short", f"Only {words_total} words were detected. Add detail on your most relevant roles and results.", structure_weight * 15)
+        add("high", "Length", "Check the length of your résumé", f"Only {words_total} words were detected. Add detail on your most relevant roles and results.", structure_weight * 15)
     elif words_total > 1000:
-        add("medium", "Length", "Your resume is long", f"{words_total} words were detected. Trim older or less relevant content to keep it focused.", structure_weight * 10)
+        add("medium", "Length", "Trim less relevant experience", f"{words_total} words were detected. Trim older or less relevant content to keep it focused.", structure_weight * 10)
     pronouns = sum(b["first_person"] for b in bullets)
     if pronouns >= 2:
-        add("low", "Wording", "Drop first-person wording", f"{pronouns} bullets use \u201cI\u201d or \u201cmy\u201d. Start with the action instead.", 0.3)
+        add("low", "Wording", "Drop first-person wording", f"{pronouns} bullets use \u201cI\u201d or \u201cmy\u201d. Start with the action instead.",
+            0.3, source_line=first_line(lambda b: b["first_person"]))
 
     if not n_bullets:
         add("high", "Impact", "Make your contributions easier to find",
@@ -625,8 +632,8 @@ def analyze_resume(resume: str, job: str) -> dict:
     duplicates = [b for b in bullets if b["duplicate_line"]]
     if duplicates:
         add("medium", "Wording", "Replace repeated bullets",
-            "Each bullet should show a distinct contribution. Compare the repeated lines in the rewrite workshop.",
-            0, examples=[f"Lines {b['duplicate_line']} and {b['line']}" for b in duplicates])
+            "Each bullet should show a distinct contribution. Compare the repeated lines in Rewrites.",
+            0, source_line=duplicates[0]["line"], examples=[f"Lines {b['duplicate_line']} and {b['line']}" for b in duplicates])
     order = {"high": 0, "medium": 1, "low": 2}
     actions.sort(key=lambda a: (order[a["priority"]], -a["impact"]))
     potential = min(92, round(overall + sum(a["impact"] for a in actions)))
@@ -641,17 +648,17 @@ def analyze_resume(resume: str, job: str) -> dict:
     strengths = []
     matched_n = sum(k["matched"] for k in job_keywords)
     if job_keywords and matched_n / len(job_keywords) >= 0.5:
-        strengths.append(f"{matched_n} of {len(job_keywords)} key terms from the job post already appear in your resume")
+        strengths.append(f"{matched_n} of {len(job_keywords)} key terms from the job post appear in your résumé")
     if with_metric >= 3:
-        strengths.append(f"{with_metric} bullets include a measurable result")
+        strengths.append(f"{with_metric} bullets include a number to show scale")
     if n_bullets and verb_ratio >= 0.6:
         strengths.append("Most bullets open with a strong action verb")
     if sum(sections[k] for k in ("experience", "education", "skills")) == 3:
-        strengths.append("Standard section headings make it easy for ATS software to read")
+        strengths.append("Experience, Education and Skills sections are present")
     if has_email and has_phone:
-        strengths.append("Contact details are easy to find")
+        strengths.append("Email and phone number are both present")
     if not strengths:
-        strengths.append("Your resume is readable as plain text, which is a solid base to build on")
+        strengths.append("The text in your résumé is readable")
 
     # ---- checks
     def status(value, good, ok):

@@ -1,16 +1,41 @@
+import { useRef } from 'react'
 import Hero from './Hero.jsx'
 import UploadPanel from './UploadPanel.jsx'
 import JobPanel from './JobPanel.jsx'
 import Icon from './Icon.jsx'
 
-export default function InputStage({input, job, onJob, ready, error, onReview, onSample, motion}) {
-  return <div className="page input-page">
-    <Hero onSample={onSample} motion={motion}/>
-    <section className="builder"><div className="builder-title"><div><h2>Build your review</h2><p>Start with a résumé. Add a role for a closer match.</p></div>
-      <span className={'readiness' + (ready ? ' ready' : '')}><i/>{ready ? 'Ready to review' : 'Awaiting résumé'}</span></div>
-      <div className="input-grid"><UploadPanel {...input}/><JobPanel value={job} onChange={onJob}/></div>
-      {error && <p className="error" role="alert"><Icon name="alert" size={18}/>{error}</p>}
-      <div className="action-bar"><div className="session-hint"><Icon name="lock" size={15}/>Your files stay in this review session.</div><button className="btn btn-primary" disabled={!ready} onClick={onReview}>Review my résumé <Icon name="arrow" size={17}/></button></div>
-    </section>
-  </div>
+export default function InputStage({ input, job, onJob, error, onReview, onSample }) {
+  const field = useRef(null)
+  function submit() {
+    if (input.mode === 'file' && !input.file) {
+      field.current.click()
+    } else if (input.mode === 'text' && !input.text.trim()) {
+      field.current.setCustomValidity('Paste your résumé to start a review.')
+      field.current.reportValidity()
+    } else {
+      onReview()
+    }
+  }
+  return (
+    <div className="page input-page">
+      <Hero onSample={onSample} />
+      <section aria-label="New review" className="builder">
+        <UploadPanel {...input} field={field} />
+        {error && (
+          <p className="error" role="alert">
+            <Icon name="alert" size={18} />
+            {error}
+          </p>
+        )}
+        <JobPanel value={job} onChange={onJob} />
+        <button className="btn btn-primary submit" onClick={submit}>
+          Review my résumé <Icon name="arrow" size={20} />
+        </button>
+        <p className="privacy">
+          <Icon name="lock" size={15} />
+          Files are discarded after processing.
+        </p>
+      </section>
+    </div>
+  )
 }
